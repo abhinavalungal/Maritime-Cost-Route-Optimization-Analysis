@@ -1,0 +1,7 @@
+numpy
+pandas
+openpyxl
+matplotlib
+seaborn
+plotly
+pulp>=2.7,<4

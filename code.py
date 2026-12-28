@@ -5,18 +5,13 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-import os
 import plotly.graph_objects as go
 from pulp import *
 
 # ===============================
 # Load files
 # ===============================
-for dirname, _, filenames in os.walk('/kaggle/input'):
-    for filename in filenames:
-        print(os.path.join(dirname, filename))
-
-mainFile = pd.ExcelFile("/kaggle/input/supply-chain-data/Supply chain logisitcs problem.xlsx")
+mainFile = pd.ExcelFile("Maritime Route & Cost.xlsx")
 
 # ===============================
 # Read all sheets into dictionary
