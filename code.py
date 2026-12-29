@@ -45,11 +45,23 @@ for df in df_dict.values():
 # ===============================
 orderList = df_dict['OrderList']
 
-orderList = orderList.merge(
-    df_dict['FreightRates'],
-    left_on=['CARRIER', 'ORIGIN_PORT', 'DESTINATION_PORT'],
-    right_on=['CARRIER', 'ORIG_PORT_CD', 'DEST_PORT_CD'],
-    how='left'
+# One rate per order: a rate applies from its minimum weight up to the next break,
+# and the cheapest wins when several share the same break.
+rate_keys = ['CARRIER', 'ORIG_PORT_CD', 'DEST_PORT_CD', 'SVC_CD']
+rates = (
+    df_dict['FreightRates']
+    .sort_values(['MINM_WGH_QTY', 'RATE'])
+    .drop_duplicates(rate_keys + ['MINM_WGH_QTY'])
+)
+
+order_count = len(orderList)
+orderList = pd.merge_asof(
+    orderList.sort_values('WEIGHT'),
+    rates,
+    left_on='WEIGHT',
+    right_on='MINM_WGH_QTY',
+    left_by=['CARRIER', 'ORIGIN_PORT', 'DESTINATION_PORT', 'SERVICE_LEVEL'],
+    right_by=rate_keys
 )
 
 orderList = orderList.merge(
@@ -58,11 +70,12 @@ orderList = orderList.merge(
     right_on='WH',
     how='left'
 )
+assert len(orderList) == order_count, "merges must not duplicate orders"
 
-orderList['COST'] = (
-    orderList['UNIT_QUANTITY'] * orderList['RATE']
-    + orderList['UNIT_QUANTITY'] * orderList['COST_UNIT']
-)
+# Freight is charged by weight, with a minimum charge per order
+orderList['FREIGHT_COST'] = (orderList['WEIGHT'] * orderList['RATE']).clip(lower=orderList['MINIMUM_COST'])
+orderList['WAREHOUSE_COST'] = orderList['UNIT_QUANTITY'] * orderList['COST_UNIT']
+orderList['COST'] = orderList['FREIGHT_COST'] + orderList['WAREHOUSE_COST']
 
 orderList = orderList.dropna()
 orderList['ORDER_DATE'] = pd.to_datetime(orderList['ORDER_DATE'])
@@ -86,16 +99,12 @@ plt.title("Correlation Matrix")
 plt.show()
 
 # ===============================
-# Pricing & revenue
+# Freight modes & total cost
 # ===============================
-pricing_strategy = df_dict['FreightRates']['MODE_DSC'].unique()
-price_elasticity = df_dict['FreightRates']['RATE'].mean()
-historical_revenue = df_dict['OrderList']['UNIT_QUANTITY'] * df_dict['OrderList']['COST']
-total_revenue = historical_revenue.sum()
-
-print("Pricing strategies:", pricing_strategy)
-print("Average price elasticity:", price_elasticity)
-print("Total revenue:", total_revenue)
+print("Freight modes:", df_dict['FreightRates']['MODE_DSC'].unique())
+print("Average freight rate:", df_dict['FreightRates']['RATE'].mean())
+print("Total cost:")
+print(df_dict['OrderList'][['FREIGHT_COST', 'WAREHOUSE_COST', 'COST']].sum())
 
 # ===============================
 # Visualizations
@@ -139,13 +148,8 @@ for node in supply_nodes:
         df_dict['WhCapacities']['PLANT_ID'] == node
     ]['DAILY_CAPACITY'].sum()
 
-# Demand
-demand_dict = {}
-for _, row in df_dict['OrderList'].iterrows():
-    demand_dict[row['DESTINATION_PORT']] = (
-        demand_dict.get(row['DESTINATION_PORT'], 0)
-        + row['UNIT_QUANTITY']
-    )
+# Demand, counted in orders because DAILY_CAPACITY is orders per day
+demand_dict = df_dict['OrderList']['DESTINATION_PORT'].value_counts().to_dict()
 
 # Cost dictionary (simplified)
 cost_dict = {
@@ -174,5 +178,8 @@ for b in demand_nodes:
 
 prob.solve()
 
+print("Orders to ship:", sum(demand_dict.values()))
+print("Daily capacity (orders):", sum(supply_dict.values()))
 print("Status:", LpStatus[prob.status])
-print("Objective value:", value(prob.objective))
+if prob.status == LpStatusOptimal:
+    print("Objective value:", value(prob.objective))
