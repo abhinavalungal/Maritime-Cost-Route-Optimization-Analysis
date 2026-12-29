@@ -37,7 +37,7 @@ This project analyzes supply chain logistics data to **identify cost drivers, vi
 ## Key Insights
 
 * Shipment cost is primarily driven by **unit quantity and weight**
-* Transportation mode and service level significantly impact cost
+* Warehousing makes up over 99% of cost; freight is under 1%
 * Capacity–demand imbalance can lead to infeasible routing plans
 * Optimization models are highly sensitive to constraint design
 
@@ -45,7 +45,7 @@ This project analyzes supply chain logistics data to **identify cost drivers, vi
 
 ## Optimization Note
 
-The LP model highlights **realistic infeasibility scenarios**, reflecting demand exceeding supply — a valuable operational insight rather than a modeling error.
+The LP model is **infeasible** because demand exceeds supply: 8,361 orders against a daily capacity of 5,791.
 
 ---
 
